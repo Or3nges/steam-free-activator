@@ -9,8 +9,10 @@ name: Steam free-packages activator
 
 on:
   schedule:
-    # Off-peak minutes, staggered from the raffle bot's 7,37 cron.
-    - cron: "17,47 * * * *"
+    # Steam rate-limits free-package activation (~50/hr, i.e. a 90-min reset
+    # window). Trigger only on that cadence so we never spam the site:
+    # every 2 hours at :17, staggered off the raffle bot's :07/:37.
+    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       max_cycles:
