@@ -64,7 +64,8 @@ def notify(msg):
     try:
         urllib.request.urlopen(urllib.request.Request(
             url, data=json.dumps({"content": msg[:1900]}).encode(),
-            headers={"Content-Type": "application/json"}), timeout=20)
+            headers={"Content-Type": "application/json",
+                     "User-Agent": "steam-free-activator/1.0"}), timeout=20)
     except Exception:
         pass
 
