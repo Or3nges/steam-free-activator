@@ -121,11 +121,23 @@ def main():
             driver.get(BASE_URL)
             time.sleep(5)
 
-            driver.find_element(By.PARTIAL_LINK_TEXT, ACTIVATE_TEXT)
+            btn = None
+            for by, val in ((By.PARTIAL_LINK_TEXT, ACTIVATE_TEXT),
+                            (By.XPATH, f"//*[contains(text(), '{ACTIVATE_TEXT}')]"),
+                            (By.TAG_NAME, "button")):
+                try:
+                    btn = driver.find_element(by, val)
+                    break
+                except NoSuchElementException:
+                    continue
+            if btn is None:
+                print("no activate button; body head:",
+                      driver.find_element(By.TAG_NAME, "body").text[:400])
+                raise WebDriverException("activate button not found")
             if args.dry_run:
                 print("dry-run: page loaded, activate button present — not clicking")
                 return 0
-            driver.find_element(By.PARTIAL_LINK_TEXT, ACTIVATE_TEXT).click()
+            btn.click()
             driver.implicitly_wait(45)
 
             # The page runs its own rate-limited loop; keep it open and watch.
