@@ -135,7 +135,12 @@ def main():
             driver = build_driver(headless)
             inject_cookies(driver, cookie)
             driver.get(BASE_URL)
-            time.sleep(5)
+            # Cloudflare interstitial: wait for it to clear before hunting the button.
+            t0 = time.time()
+            while time.time() - t0 < 90:
+                if ACTIVATE_TEXT in driver.find_element(By.TAG_NAME, "body").text:
+                    break
+                time.sleep(3)
 
             btn = None
             for by, val in ((By.PARTIAL_LINK_TEXT, ACTIVATE_TEXT),
