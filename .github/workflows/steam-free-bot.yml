@@ -1,0 +1,48 @@
+name: Steam free-packages activator
+
+# Headful (non-headless) Chromium on GitHub's free runners via Xvfb, same
+# marathon model as the raffle bot: each run keeps the SteamDB freepackages
+# page open until its rate-limited activate loop finishes (or 5h50m cap).
+#  - schedule:      off-peak hourly — each cron run cancels & refreshes the
+#                  marathon (cancel-in-progress), so there is always one live run.
+#  - workflow_dispatch: run on demand from the Actions tab.
+
+on:
+  schedule:
+    # Off-peak minutes, staggered from the raffle bot's 7,37 cron.
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      max_cycles:
+        description: "0 = run until done (~5h50m cap); N = stop after N cycles"
+        default: "0"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-free-activator
+  cancel-in-progress: true
+
+jobs:
+  activate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Run activator (headful on Xvfb)
+        env:
+          STEAM_COOKIES: ${{ secrets.STEAM_COOKIES }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          CYCLES="${{ github.event.inputs.max_cycles || '0' }}"
+          xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
