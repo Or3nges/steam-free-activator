@@ -137,7 +137,7 @@ def main():
             driver.get(BASE_URL)
             # Cloudflare interstitial: wait for it to clear before hunting the button.
             t0 = time.time()
-            while time.time() - t0 < 90:
+            while time.time() - t0 < 240:
                 if ACTIVATE_TEXT in driver.find_element(By.TAG_NAME, "body").text:
                     break
                 time.sleep(3)
