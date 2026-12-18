@@ -35,10 +35,12 @@ Cookie resolution order: --cookie flag > STEAM_COOKIES env > steam_cookies.txt.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import undetected_chromedriver as uc
@@ -52,6 +54,19 @@ BASE_URL = "https://steamdb.info/freepackages/"
 COOKIE_FILE = Path(__file__).resolve().parent / "steam_cookies.txt"
 ACTIVATE_TEXT = "Activate these packages now"
 DONE_RE = re.compile(r"(all packages|done|complete|finished)", re.I)
+
+
+def notify(msg):
+    """Best-effort per-cycle ping to the Discord webhook."""
+    url = os.environ.get("DISCORD_WEBHOOK")
+    if not url:
+        return
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            url, data=json.dumps({"content": msg[:1900]}).encode(),
+            headers={"Content-Type": "application/json"}), timeout=20)
+    except Exception:
+        pass
 
 
 def resolve_cookie(cli_value):
@@ -131,8 +146,9 @@ def main():
                 except NoSuchElementException:
                     continue
             if btn is None:
-                print("no activate button; body head:",
-                      driver.find_element(By.TAG_NAME, "body").text[:400])
+                head = driver.find_element(By.TAG_NAME, "body").text[:400]
+                print("no activate button; body head:", head)
+                notify(f"no activate button; body head: {head}")
                 raise WebDriverException("activate button not found")
             if args.dry_run:
                 print("dry-run: page loaded, activate button present — not clicking")
@@ -146,10 +162,12 @@ def main():
                 txt = driver.find_element(By.TAG_NAME, "body").text
                 if DONE_RE.search(txt):
                     print("page reports done — stopping")
+                    notify("page reports done — stopping")
                     break
                 time.sleep(45)
         except (NoSuchElementException, WebDriverException) as e:
             print(f"cycle {cycles} error: {e}", file=sys.stderr)
+            notify(f"cycle {cycles} error: {e}")
         finally:
             if driver:
                 try:
