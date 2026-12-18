@@ -48,3 +48,21 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
           CYCLES="${{ github.event.inputs.max_cycles || '0' }}"
           xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
+
+      - name: Notify Discord
+        if: always()
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "no webhook secret — skipping"; exit 0; fi
+          TAIL="$(tail -c 1500 run.log 2>/dev/null || echo 'no log')"
+          WEBHOOK="$WEBHOOK" STATUS="$STATUS" TAIL="$TAIL" python3 - <<'PY'
+          import json, os, urllib.request
+          msg = f"steam-free-activator: job {os.environ['STATUS']}\n{os.environ['TAIL']}"
+          body = json.dumps({"content": msg[:1900]}).encode()
+          req = urllib.request.Request(os.environ["WEBHOOK"], data=body,
+                                       headers={"Content-Type": "application/json"})
+          urllib.request.urlopen(req, timeout=20)
+          print("webhook sent")
+          PY
