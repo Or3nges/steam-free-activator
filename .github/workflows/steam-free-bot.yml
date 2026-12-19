@@ -52,4 +52,4 @@ jobs:
       - name: Run ASF (FreePackages activates)
         run: |
           cd "$GITHUB_WORKSPACE"
-          ./Archisteamfarm.exe 2>&1 | tee run.log
+          printf 'Y\n' | ./Archisteamfarm.exe 2>&1 | tee run.log
