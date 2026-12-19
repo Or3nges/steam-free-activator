@@ -1,27 +1,18 @@
-name: Steam free-packages activator
-
-# Headful (non-headless) Chromium on GitHub's free runners via Xvfb, same
-# marathon model as the raffle bot: each run keeps the SteamDB freepackages
-# page open until its rate-limited activate loop finishes (or 5h50m cap).
-#  - schedule:      off-peak hourly — each cron run cancels & refreshes the
-#                  marathon (cancel-in-progress), so there is always one live run.
-#  - workflow_dispatch: run on demand from the Actions tab.
+name: Steam Free Packages (ASF)
 
 on:
   schedule:
-    # Steam rate-limits free-package activation (~50/hr, i.e. a 90-min reset
-    # window). Trigger only on that cadence so we never spam the site:
-    # every 2 hours at :17, staggered off the raffle bot's :07/:37.
     - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       max_cycles:
-        description: "0 = run until done (~5h50m cap); N = stop after N cycles"
+        description: "0 = infinite marathon"
+        required: true
         default: "0"
-        required: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
 
 concurrency:
   group: steam-free-activator
@@ -29,51 +20,33 @@ concurrency:
 
 jobs:
   activate:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install deps
-        run: pip install -r requirements.txt
-
-      - name: Run activator (headful on Xvfb)
-        env:
-          STEAM_COOKIES: ${{ secrets.STEAM_COOKIES }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      - name: Setup ASF + FreePackages
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
-          # Pick the first live proxy from a free list so the CF challenge sees a
-          # residential-ish egress instead of GitHub's datacenter ASN.
-          PROXY=""
-          for p in $(curl -s "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=all&ssl=all&anonymity=all" | head -5); do
-            if curl -s -x "http://$p" --max-time 10 -o /dev/null https://api.ipify.org; then PROXY="$p"; break; fi
-          done
-          echo "using proxy: ${PROXY:-none}"
-          CYCLES="${{ github.event.inputs.max_cycles }}"
-          [ -z "$CYCLES" ] && CYCLES=0
-          set -o pipefail
-          PROXY="$PROXY" xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
-
-      - name: Notify Discord
-        if: always()
-        env:
-          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          STATUS: ${{ job.status }}
-        run: |
-          if [ -z "$WEBHOOK" ]; then echo "no webhook secret — skipping"; exit 0; fi
-          TAIL="$(tail -c 1500 run.log 2>/dev/null || echo 'no log')"
-          WEBHOOK="$WEBHOOK" STATUS="$STATUS" TAIL="$TAIL" python3 - <<'PY'
-          import json, os, urllib.request
-          msg = f"steam-free-activator: job {os.environ['STATUS']}\n{os.environ['TAIL']}"
-          body = json.dumps({"content": msg[:1900]}).encode()
-          req = urllib.request.Request(os.environ["WEBHOOK"], data=body,
-                                       headers={"Content-Type": "application/json",
-                                                "User-Agent": "steam-free-activator/1.0"})
-          urllib.request.urlopen(req, timeout=20)
-          print("webhook sent")
+          mkdir -p "$RUNNER_TEMP/asf"
+          curl -sL -o asf.zip https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/7.0.0.12/ASF-win-x64.zip
+          curl -sL -o fp.zip https://github.com/Citrinate/FreePackages/releases/download/1.7.2.4/FreePackages.zip
+          python3 - <<'PY'
+          import zipfile
+          zipfile.ZipFile('asf.zip').extractall('.')
+          zipfile.ZipFile('fp.zip').extractall('plugins/FreePackages')
           PY
+          cat > config/Or3nges.json <<JSON
+          {
+            "Enabled": true,
+            "SteamUser": "${{ secrets.STEAM_USER }}",
+            "SteamPass": "${{ secrets.STEAM_PASS }}",
+            "EnableFreePackages": true,
+            "Headless": true
+          }
+          JSON
+
+      - name: Run ASF (FreePackages activates)
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          ./Archisteamfarm.exe 2>&1 | tee run.log
