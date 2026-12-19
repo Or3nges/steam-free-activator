@@ -54,8 +54,10 @@ jobs:
             if curl -s -x "http://$p" --max-time 10 -o /dev/null https://api.ipify.org; then PROXY="$p"; break; fi
           done
           echo "using proxy: ${PROXY:-none}"
-          PROXY="$PROXY" CYCLES="${{ github.event.inputs.max_cycles || '0' }}" \
-            xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
+          CYCLES="${{ github.event.inputs.max_cycles }}"
+          [ -z "$CYCLES" ] && CYCLES=0
+          set -o pipefail
+          PROXY="$PROXY" xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
 
       - name: Notify Discord
         if: always()
