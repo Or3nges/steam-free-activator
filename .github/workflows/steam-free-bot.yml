@@ -47,8 +47,15 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
-          CYCLES="${{ github.event.inputs.max_cycles || '0' }}"
-          xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
+          # Pick the first live proxy from a free list so the CF challenge sees a
+          # residential-ish egress instead of GitHub's datacenter ASN.
+          PROXY=""
+          for p in $(curl -s "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=all&ssl=all&anonymity=all" | head -5); do
+            if curl -s -x "http://$p" --max-time 10 -o /dev/null https://api.ipify.org; then PROXY="$p"; break; fi
+          done
+          echo "using proxy: ${PROXY:-none}"
+          PROXY="$PROXY" CYCLES="${{ github.event.inputs.max_cycles || '0' }}" \
+            xvfb-run -a python3 steam_free_bot.py --max-cycles "$CYCLES" 2>&1 | tee run.log
 
       - name: Notify Discord
         if: always()

@@ -108,6 +108,9 @@ def build_driver(headless=False):
     opts.add_argument("--disable-gpu")
     opts.add_argument("--no-sandbox")
     opts.add_argument("--window-size=1280,900")
+    proxy = os.environ.get("PROXY")
+    if proxy:
+        opts.add_argument(f"--proxy-server={proxy}")
     use_version = None
     return uc.Chrome(options=opts, use_version=use_version,
                     browser_executable_path=os.environ.get("CHROME_PATH") or None)
